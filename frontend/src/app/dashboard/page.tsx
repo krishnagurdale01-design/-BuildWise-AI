@@ -115,14 +115,39 @@ export default function DashboardPage() {
 
     // Realistic math simulator
     setTimeout(() => {
-      let baseCostPerSqFt = 160;
-      switch (form.buildingType) {
-        case "Residential": baseCostPerSqFt = 180; break;
-        case "Commercial": baseCostPerSqFt = 240; break;
-        case "Industrial": baseCostPerSqFt = 140; break;
-        case "Villa": baseCostPerSqFt = 280; break;
-        case "Apartment": baseCostPerSqFt = 210; break;
+      // Load custom pricing configurations if available from admin
+      let pricing = {
+        baseRates: {
+          Residential: 180,
+          Commercial: 240,
+          Industrial: 140,
+          Villa: 280,
+          Apartment: 210
+        },
+        locationMultipliers: {
+          "New York": 1.45,
+          "London": 1.38,
+          "Dubai": 1.15,
+          "Singapore": 1.32,
+          "Mumbai": 0.78,
+          "Tokyo": 1.40
+        },
+        qualityMultipliers: {
+          Economy: 0.82,
+          Standard: 1.0,
+          Premium: 1.35,
+          Luxury: 1.85
+        }
+      };
+      
+      const savedPricing = localStorage.getItem("buildwise_pricing_config");
+      if (savedPricing) {
+        try {
+          pricing = JSON.parse(savedPricing);
+        } catch (e) {}
       }
+
+      let baseCostPerSqFt = pricing.baseRates[form.buildingType as keyof typeof pricing.baseRates] || 180;
 
       const finalFloors = Math.max(1, form.floors || 1);
       const finalArea = Math.max(100, form.area || 1000);
@@ -131,21 +156,10 @@ export default function DashboardPage() {
       const floorsMultiplier = 1 + (finalFloors - 1) * 0.08;
 
       // Material Multiplier
-      let materialMultiplier = 1.0;
-      if (form.materialQuality === "Economy") materialMultiplier = 0.82;
-      if (form.materialQuality === "Premium") materialMultiplier = 1.35;
-      if (form.materialQuality === "Luxury") materialMultiplier = 1.85;
+      let materialMultiplier = pricing.qualityMultipliers[form.materialQuality as keyof typeof pricing.qualityMultipliers] || 1.0;
 
       // Location Multiplier
-      let locationMultiplier = 1.0;
-      switch (form.location) {
-        case "New York": locationMultiplier = 1.45; break;
-        case "London": locationMultiplier = 1.38; break;
-        case "Dubai": locationMultiplier = 1.15; break;
-        case "Singapore": locationMultiplier = 1.32; break;
-        case "Mumbai": locationMultiplier = 0.78; break;
-        case "Tokyo": locationMultiplier = 1.40; break;
-      }
+      let locationMultiplier = pricing.locationMultipliers[form.location as keyof typeof pricing.locationMultipliers] || 1.0;
 
       // Complexity Multiplier
       const complexityMultiplier = 1 + (form.complexity - 50) * 0.004;
@@ -198,17 +212,40 @@ export default function DashboardPage() {
       if (form.timeline === "Express") feasibilityScore -= 15;
       feasibilityScore = Math.max(40, Math.min(99, feasibilityScore));
 
+      const totalMin = Math.round(rawTotal * 0.95);
+      const totalMax = Math.round(rawTotal * 1.15);
+      const timestamp = new Date().toLocaleDateString("en-US", { year: 'numeric', month: 'long', day: 'numeric' });
+      const id = "BW-" + Math.floor(100000 + Math.random() * 900000);
+
       // Output Structuring
-      setResults({
-        totalMin: Math.round(rawTotal * 0.95),
-        totalMax: Math.round(rawTotal * 1.15),
+      const outputResults = {
+        totalMin,
+        totalMax,
         breakdown: breakdownValues,
         duration: durationMonths,
         sustainability: sustainabilityScore,
         feasibility: feasibilityScore,
-        timestamp: new Date().toLocaleDateString("en-US", { year: 'numeric', month: 'long', day: 'numeric' }),
-        id: "BW-" + Math.floor(100000 + Math.random() * 900000)
+        timestamp,
+        id
+      };
+
+      setResults(outputResults);
+
+      // Save to localStorage history for Admin Dashboard
+      const savedHistory = localStorage.getItem("buildwise_estimates_history");
+      let historyList = [];
+      if (savedHistory) {
+        try {
+          historyList = JSON.parse(savedHistory);
+        } catch (e) {}
+      }
+      historyList.unshift({
+        id,
+        form: { ...form },
+        results: { ...outputResults }
       });
+      localStorage.setItem("buildwise_estimates_history", JSON.stringify(historyList));
+
       setIsCalculating(false);
       setActiveTab("breakdown");
     }, 4500);

@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect } from 'react';
 import { getAIResponse, roomsData } from '../data/hotelData';
 import { getTranslation } from '../data/translations';
+import axios from 'axios';
 
 export const BookingContext = createContext();
 
@@ -17,6 +18,7 @@ export const BookingProvider = ({ children }) => {
   const [isTyping, setIsTyping] = useState(false);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState(null);
+  const [isDemoMode, setIsDemoMode] = useState(true);
 
   // Translation helper bound to state
   const t = (key) => getTranslation(key, language);
@@ -89,24 +91,45 @@ export const BookingProvider = ({ children }) => {
       type: 'text'
     };
 
-    setChatMessages(prev => [...prev, userMessage]);
+    const updatedMessages = [...chatMessages, userMessage];
+    setChatMessages(updatedMessages);
     setIsTyping(true);
 
-    // Simulate AI response delay
-    setTimeout(() => {
-      const response = getAIResponse(text, language); // Pass active language state
+    // Call the server API
+    axios.post('http://localhost:5000/api/chat', {
+      messages: updatedMessages.map(m => ({ sender: m.sender, text: m.text })),
+      language: language
+    })
+    .then(res => {
       const aiMessage = {
         id: `msg-ai-${Date.now()}`,
         sender: 'ai',
-        text: response.text,
+        text: res.data.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        type: response.type,
-        data: response.data
+        type: res.data.type || 'text',
+        data: res.data.data || null
       };
       
       setChatMessages(prev => [...prev, aiMessage]);
       setIsTyping(false);
-    }, 1500);
+      setIsDemoMode(!!res.data.isMock);
+    })
+    .catch(err => {
+      console.warn("Failed to reach chat server. Using local fallback.", err);
+      // Fallback
+      const response = getAIResponse(text, language);
+      const aiMessage = {
+        id: `msg-ai-${Date.now()}`,
+        sender: 'ai',
+        text: response.text + "\n\n*(Note: Running in local fallback mode. Start the Express server on port 5000 to enable full AI capabilities.)*",
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        type: response.type,
+        data: response.data
+      };
+      setChatMessages(prev => [...prev, aiMessage]);
+      setIsTyping(false);
+      setIsDemoMode(true);
+    });
   };
 
   const triggerRoomBooking = (room) => {
@@ -192,7 +215,8 @@ export const BookingProvider = ({ children }) => {
         selectThread,
         language,
         setLanguage,
-        t
+        t,
+        isDemoMode
       }}
     >
       {children}

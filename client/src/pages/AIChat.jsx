@@ -3,6 +3,74 @@ import { BookingContext } from '../context/BookingContext';
 import { Sparkles, Send, Mic, MicOff, Plus, ChevronLeft, ChevronRight, MessageSquare, Compass, Info, Award } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
+const formatMessageText = (text) => {
+  if (!text) return '';
+  
+  const lines = text.split('\n');
+  let inList = false;
+  let listItems = [];
+  const renderedElements = [];
+  
+  const parseInline = (str) => {
+    let html = str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/`(.*?)`/g, '<code class="bg-white/10 px-1.5 py-0.5 rounded font-mono text-gold text-xs">$1</code>');
+    return html;
+  };
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    
+    if (line.startsWith('* ') || line.startsWith('- ')) {
+      if (!inList) {
+        inList = true;
+        listItems = [];
+      }
+      listItems.push(parseInline(line.substring(2)));
+      continue;
+    }
+    
+    if (inList && !line.startsWith('* ') && !line.startsWith('- ')) {
+      inList = false;
+      const currentListItems = [...listItems];
+      renderedElements.push(
+        <ul key={`list-${i}`} className="list-disc pl-5 space-y-1.5 my-2 text-xs md:text-sm text-gray-300">
+          {currentListItems.map((item, idx) => (
+            <li key={idx} dangerouslySetInnerHTML={{ __html: item }} />
+          ))}
+        </ul>
+      );
+    }
+    
+    if (line.startsWith('### ')) {
+      renderedElements.push(<h4 key={`h3-${i}`} className="text-xs md:text-sm font-bold text-gold mt-4 mb-2 font-serif animate-fade-in" dangerouslySetInnerHTML={{ __html: parseInline(line.substring(4)) }} />);
+    } else if (line.startsWith('## ')) {
+      renderedElements.push(<h3 key={`h2-${i}`} className="text-sm md:text-base font-bold text-gold mt-5 mb-2 font-serif animate-fade-in" dangerouslySetInnerHTML={{ __html: parseInline(line.substring(3)) }} />);
+    } else if (line.startsWith('# ')) {
+      renderedElements.push(<h2 key={`h1-${i}`} className="text-base md:text-lg font-bold text-gold mt-6 mb-3 font-serif animate-fade-in" dangerouslySetInnerHTML={{ __html: parseInline(line.substring(2)) }} />);
+    } else if (line !== '') {
+      renderedElements.push(<p key={`p-${i}`} className="mb-2 leading-relaxed animate-fade-in" dangerouslySetInnerHTML={{ __html: parseInline(line) }} />);
+    }
+  }
+  
+  if (inList) {
+    const currentListItems = [...listItems];
+    renderedElements.push(
+      <ul key={`list-end`} className="list-disc pl-5 space-y-1.5 my-2 text-xs md:text-sm text-gray-300 animate-fade-in">
+        {currentListItems.map((item, idx) => (
+          <li key={idx} dangerouslySetInnerHTML={{ __html: item }} />
+        ))}
+      </ul>
+    );
+  }
+  
+  return renderedElements;
+};
+
 export default function AIChat() {
   const {
     chatThreads,
@@ -14,7 +82,8 @@ export default function AIChat() {
     createNewChatThread,
     selectThread,
     language,
-    t
+    t,
+    isDemoMode
   } = useContext(BookingContext);
 
   const [inputText, setInputText] = useState('');
@@ -198,9 +267,20 @@ export default function AIChat() {
             
             <div>
               <h3 className="font-serif text-sm font-bold text-white tracking-wide">{t('chat')}</h3>
-              <p className="font-sans text-[10px] text-gray-400 flex items-center gap-1 uppercase tracking-widest mt-0.5">
-                <Award className="h-3 w-3 text-gold" /> VIP Autonomous Assistant
-              </p>
+              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                <p className="font-sans text-[10px] text-gray-400 flex items-center gap-1 uppercase tracking-widest">
+                  <Award className="h-3 w-3 text-gold" /> VIP Autonomous Assistant
+                </p>
+                {isDemoMode ? (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-500 font-bold uppercase tracking-wider scale-90 origin-left">
+                    Demo Mode
+                  </span>
+                ) : (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-bold uppercase tracking-wider scale-90 origin-left">
+                    Gemini Live
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -259,10 +339,7 @@ export default function AIChat() {
                   >
                     {/* Render Text / Markdown */}
                     <div className="prose prose-invert max-w-none text-xs md:text-sm font-sans space-y-2">
-                      {msg.text.split('\n').map((para, pi) => {
-                        const formatted = para.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-                        return <p key={pi} dangerouslySetInnerHTML={{ __html: formatted }} />;
-                      })}
+                      {formatMessageText(msg.text)}
                     </div>
                   </div>
 
